@@ -189,7 +189,7 @@ function volverAPruebas_(){
   p.setProperties({MODO:'PRUEBAS',CODIGO:codigoNuevo_()});
   console.log('Pruebas activadas. Nuevo código de acceso: '+p.getProperty('CODIGO'));
 }
-function doGet(){return ContentService.createTextOutput('LAMA Neiva V4.1 — servicio de recepción.').setMimeType(ContentService.MimeType.TEXT);}
+function doGet(){return ContentService.createTextOutput('LAMA Neiva V4.1.1 — servicio de recepción.').setMimeType(ContentService.MimeType.TEXT);}
 function doPost(e){
   let result;
   try{
@@ -202,7 +202,8 @@ function doPost(e){
 function comprobarHoja_(sheet){
   if(!sheet||sheet.getMaxColumns()<ENCABEZADOS.length)throw new Error('Hoja no disponible.');
   const row=sheet.getRange(1,1,1,ENCABEZADOS.length).getDisplayValues()[0];
-  if(row.some((v,i)=>v!==ENCABEZADOS[i]))throw new Error('Los encabezados no coinciden.');
+  if(row[0]!=='ID de registro'||new Set(row).size!==ENCABEZADOS.length||ENCABEZADOS.some(k=>!row.includes(k)))throw new Error('Los encabezados no coinciden.');
+  return row;
 }
 function fechaISO_(v){
   const m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(v);
@@ -256,7 +257,7 @@ function registrar_(p){
   if(!lock.tryLock(15000))return {ok:false,message:'Servicio ocupado. Intenta de nuevo con la misma ficha.'};
   try{
     const sheet=SpreadsheetApp.openById(id).getSheetByName(modo==='PRUEBAS'?'Pruebas':'Actualizaciones 2027');
-    comprobarHoja_(sheet);
+    const orden=comprobarHoja_(sheet);
     const last=sheet.getLastRow(),reg=p.id.toLowerCase();
     if(last>1&&sheet.getRange(2,1,last-1,1).createTextFinder(reg).matchEntireCell(true).matchCase(true).findNext())return {ok:true,receipt:reg,mode:modo};
     if(modo==='PRODUCCION'){
@@ -266,7 +267,9 @@ function registrar_(p){
       cache.put(key,String(count+1),120);
     }
     const yn=x=>x?'Sí':'No';
-    const row=[reg,Utilities.formatDate(new Date(),ZONA,'yyyy-MM-dd HH:mm:ss'),...CAMPOS.map(k=>celdaSegura_(v.data[k])), 'Sí',yn(v.choices.health),yn(v.choices.partner),yn(v.choices.moto1),v.choices.moto1?yn(v.choices.moto2):'No aplica',...v.extras.map(celdaSegura_)];
+    const valores=[reg,Utilities.formatDate(new Date(),ZONA,'yyyy-MM-dd HH:mm:ss'),...CAMPOS.map(k=>celdaSegura_(v.data[k])), 'Sí',yn(v.choices.health),yn(v.choices.partner),yn(v.choices.moto1),v.choices.moto1?yn(v.choices.moto2):'No aplica',...v.extras.map(celdaSegura_)];
+    const porCampo=new Map(ENCABEZADOS.map((k,i)=>[k,valores[i]]));
+    const row=orden.map(k=>porCampo.get(k));
     if(last>=sheet.getMaxRows())sheet.insertRowsAfter(sheet.getMaxRows(),100);
     sheet.getRange(last+1,1,1,row.length).setNumberFormat('@').setValues([row]);
     SpreadsheetApp.flush();
